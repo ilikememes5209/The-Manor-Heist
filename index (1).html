@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Manor Heist</title>
+    <style>
+        :root { --bg: #050505; --panel: #121212; --map-bg: #0a0a0a; --active: #00ff41; --undiscovered: #1a1a1a; }
+        body { background: var(--bg); color: #e0e0e0; font-family: 'Courier New', monospace; display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; }
+        #game-container { width: 1000px; background: var(--panel); border: 4px solid #222; padding: 20px; display: grid; grid-template-columns: 1fr 280px; gap: 20px; box-shadow: 0 0 50px rgba(0,0,0,0.9); border-radius: 8px; }
+        #map-ui { background: var(--map-bg); border: 2px solid #333; padding: 15px; border-radius: 8px; text-align: center; }
+        .map-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: 10px; width: 240px; height: 320px; margin-top: 15px; }
+        .map-node { width: 100%; height: 100%; border: 1px solid #222; display: flex; align-items: center; justify-content: center; font-size: 9px; color: transparent; background: var(--undiscovered); transition: 0.3s; border-radius: 4px; }
+        .map-node.discovered { color: #666; border-color: #444; background: #0f0f0f; cursor: pointer; }
+        .map-node.active { color: var(--active) !important; border-color: var(--active); background: #001a00; box-shadow: 0 0 12px rgba(0,255,65,0.4); font-weight: bold; }
+        #room-view { position: relative; width: 100%; height: 500px; background: #000; border: 4px solid #111; border-radius: 4px; overflow: hidden; }
+        .asset-car { background: linear-gradient(to bottom, #b71c1c, #7f0000); border-radius: 40px 100px 10px 10px; box-shadow: 0 8px 0 #111; }
+        .asset-diamond { background: #e1f5fe; clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%); filter: drop-shadow(0 0 20px rgba(255,255,255,0.8)); }
+        .asset-bed { background: linear-gradient(to right, #5d4037, #3e2723); border-top: 25px solid #fff; border-radius: 4px; }
+        .asset-hatch { background: repeating-linear-gradient(45deg, #111, #111 10px, #222 10px, #222 20px); border: 2px solid #444; }
+        .door { background: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.6)); border: 2px solid #333; font-weight: bold; }
+        .hotspot { position: absolute; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 10px; text-transform: uppercase; transition: 0.2s; text-align: center; padding: 5px; }
+        .hotspot:hover { filter: brightness(1.3); border-color: #fff; }
+        #inventory-section { background: #080808; padding: 15px; border: 1px solid #222; grid-column: span 2; font-size: 14px; border-radius: 4px; }
+        #feedback { height: 35px; color: #ffeb3b; font-weight: bold; text-align: center; grid-column: span 2; font-size: 18px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body onload="initGame()">
+
+<div id="game-container">
+    <div id="main-column">
+        <h2 id="room-title" style="margin-top:0; color:#444;">EXTERIOR</h2>
+        <div id="room-view">
+            <div id="room0">
+                <div style="bottom:100px; left:38%; width:110px; height:210px; background:#4e342e" class="hotspot door" onclick="tryMainDoor()">FRONT DOOR</div>
+                <div style="bottom:20px; left:10%; width:90px; height:130px; background:radial-gradient(circle, #2e7d32, #1b5e20); border-radius:50%" class="hotspot" onclick="examine('plant')">PLANT</div>
+                <div style="bottom:40px; right:15%; width:10px; height:140px; background:#5d4037; transform:rotate(20deg)" id="stick" class="hotspot" onclick="examine('stick')">BRANCH</div>
+            </div>
+            <div id="room1" class="hidden">
+                <div style="top:20px; left:38%; width:130px; height:60px;" class="hotspot door" onclick="enterRoom(6)">UPSTAIRS</div>
+                <div style="bottom:20px; left:5%; width:130px; height:80px;" class="hotspot door" onclick="enterRoom(0)">BACK OUTSIDE</div>
+                <div id="painting-clue" style="top:120px; left:8%; width:100px; height:120px; border:5px solid #d4af37; background:#111" class="hotspot" onclick="examine('painting')">PAINTING</div>
+                <div style="bottom:150px; left:42%; width:100px; height:180px;" class="hotspot door" onclick="tryHallwayExit()">STUDY</div>
+                <div style="bottom:20px; right:5%; width:130px; height:100px;" class="hotspot door" onclick="enterRoom(4)">GARAGE</div>
+                <div id="clock-clue" style="top:220px; right:15%; width:60px; height:40px; background:#8d6e63" class="hotspot" onclick="examine('clock')">CLOCK</div>
+            </div>
+            <div id="room6" class="hidden">
+                <div style="bottom:130px; left:15%; width:280px; height:140px;" class="hotspot asset-bed" onclick="examine('bed')">THE BED</div>
+                <div style="bottom:30px; left:32%; width:160px; height:80px;" class="hotspot asset-hatch" onclick="examine('bedroom-rug')">PURPLE RUG</div>
+                <div style="bottom:20px; right:5%; width:120px; height:50px;" class="hotspot door" onclick="enterRoom(1)">HALLWAY</div>
+            </div>
+            <div id="room7" class="hidden">
+                <div style="top:40px; left:18%; width:440px; height:240px; background:#000; border:4px solid #222; color:#00ff41; padding:15px;" id="camera-system" class="hotspot" onclick="examine('cameras')">
+                    [SERVER CORE: ACTIVE]<br>[LOCAL STORAGE: WRITE-ONLY]
+                </div>
+                <div style="bottom:50px; left:5%; width:15px; height:140px; background:#777; transform:rotate(-15deg)" id="crowbar-obj" class="hotspot" onclick="examine('crowbar')">CROWBAR</div>
+                <div style="bottom:20px; right:5%; width:120px; height:50px;" class="hotspot door" onclick="enterRoom(6)">UP TO BEDROOM</div>
+            </div>
+            <div id="room4" class="hidden">
+                <div id="safe-clue" style="bottom:60px; left:5%; width:140px; height:140px; background:#111; border:3px solid #333" class="hotspot" onclick="tryGarageSafe()">HEAVY SAFE</div>
+                <div style="bottom:110px; right:5%; width:300px; height:140px;" class="hotspot asset-car" onclick="tryEscape()">ESCAPE CAR</div>
+                <div style="bottom:20px; left:38%; width:130px; height:50px;" class="hotspot door" onclick="enterRoom(1)">HALLWAY</div>
+            </div>
+            <div id="room2" class="hidden">
+                <div style="bottom:30px; left:22%; width:190px; height:70px; background:#b71c1c; border-radius:40px" class="hotspot" onclick="examine('rug')">RED RUG</div>
+                <div id="desk-clue" style="bottom:110px; right:12%; width:150px; height:100px; background:#5d4037" class="hotspot" onclick="examine('desk')">DESK</div>
+                <div style="bottom:160px; left:45%; width:90px; height:180px;" class="hotspot door" onclick="tryStudyExit()">SECURITY</div>
+                <div style="bottom:20px; left:5%; width:130px; height:50px;" class="hotspot door" onclick="enterRoom(1)">HALLWAY</div>
+            </div>
+            <div id="room3" class="hidden">
+                <div id="terminal-screen" style="top:80px; left:18%; width:440px; height:220px; background:#000; border:2px solid #00ff41; color:#00ff41; padding:25px;" class="hotspot" onclick="trySecurityTerminal()">
+                    <p>> SECURITY NODE: LOCKED</p>
+                    <p>> AUTHENTICATION REQUIRED</p>
+                </div>
+                <div id="vault-access" class="hotspot hidden" style="top:320px; left:35%; width:200px; height:80px; background:linear-gradient(#ffd700, #b8860b); color:#000; font-weight:bold; border-radius:4px" onclick="enterRoom(5)">VAULT OPENED</div>
+                <div style="bottom:20px; right:5%; width:120px; height:50px;" class="hotspot door" onclick="enterRoom(2)">STUDY</div>
+            </div>
+            <div id="room5" class="hidden">
+                <div id="diamond-obj" style="top:40%; left:45%; width:90px; height:90px;" class="hotspot asset-diamond" onclick="examine('diamond')"></div>
+                <div style="bottom:20px; left:40%; width:160px; height:50px;" class="hotspot door" onclick="enterRoom(3)">SECURITY</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="map-ui">
+        <h3 style="font-size:14px; color:#00ff41; margin:0;">SYSTEM NAV</h3>
+        <div class="map-grid">
+            <div id="node-5" class="map-node" onclick="mapTeleport(5)">VAULT</div>
+            <div id="node-3" class="map-node" onclick="mapTeleport(3)">SECURE</div>
+            <div></div>
+            <div id="node-7" class="map-node" onclick="mapTeleport(7)">BSMNT</div>
+            <div id="node-6" class="map-node" onclick="mapTeleport(6)">BED</div>
+            <div id="node-2" class="map-node" onclick="mapTeleport(2)">STUDY</div>
+            <div id="node-1" class="map-node" onclick="mapTeleport(1)">HALL</div>
+            <div id="node-0" class="map-node active discovered" onclick="mapTeleport(0)">EXT</div>
+            <div id="node-4" class="map-node" onclick="mapTeleport(4)">GARAGE</div>
+        </div>
+    </div>
+
+    <p id="feedback">Generating manor layout...</p>
+    <div id="inventory-section"><strong>INV:</strong> <span id="inventory-list">Empty</span></div>
+</div>
+
+<script>
+    let state = { 
+        room: 0, hasStick: false, hasHouseKey: false, hasStudyKey: false, 
+        hasDiamond: false, hasCarKeys: false, hasCrowbar: false, 
+        camerasDestroyed: false, 
+        unlocked: { study: false, security: false, vault: false, basement: false },
+        codes: { hatch: "", painting: "", security: "", terminal: "" }
+    };
+
+    const words = ["VOID", "PHANTOM", "ECLIPSE", "WHISPER", "GHOST", "OBSIDIAN", "SILENCE"];
+
+    function initGame() {
+        // Randomize Codes
+        state.codes.hatch = Math.floor(1000 + Math.random() * 9000).toString(); // 4-digit clock time
+        state.codes.painting = words[Math.floor(Math.random() * words.length)];
+        state.codes.security = Math.floor(1900 + Math.random() * 201).toString(); // Random year 1900-2100
+        state.codes.terminal = Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit auth
+        
+        document.getElementById('feedback').innerText = "Manor security active. Begin heist.";
+    }
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSFX(type) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if(type === 'click') { osc.frequency.setValueAtTime(500, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1); osc.start(); osc.stop(audioCtx.currentTime + 0.1); }
+        if(type === 'door') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(120, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4); osc.start(); osc.stop(audioCtx.currentTime + 0.4); }
+        if(type === 'item') { osc.frequency.setValueAtTime(900, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); osc.start(); osc.stop(audioCtx.currentTime + 0.3); }
+        if(type === 'smash') { osc.type = 'square'; osc.frequency.setValueAtTime(60, gain.gain.setValueAtTime(0.2, audioCtx.currentTime)); gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.5); osc.start(); osc.stop(audioCtx.currentTime + 0.5); }
+    }
+
+    const roomNames = ["Exterior", "The Hallway", "The Study", "Security Room", "The Garage", "The Vault", "The Bedroom", "The Basement"];
+
+    function mapTeleport(num) {
+        if(document.getElementById(`node-${num}`).classList.contains('discovered')) { playSFX('door'); enterRoom(num); }
+    }
+
+    function examine(item) {
+        const f = document.getElementById('feedback');
+        playSFX('click');
+        if (item === 'stick') { state.hasStick = true; f.innerText = "Got a sturdy branch."; addToInv("Branch"); document.getElementById('stick').classList.add('hidden'); playSFX('item'); }
+        else if (item === 'plant') { if(state.hasStick) { state.hasHouseKey = true; f.innerText = "Retrieved the Manor Key!"; addToInv("Manor Key"); playSFX('item'); } else f.innerText = "Key is stuck in thorns."; }
+        else if (item === 'painting') { f.innerText = `The painting is titled: '${state.codes.painting}'`; }
+        else if (item === 'rug') { state.hasStudyKey = true; f.innerText = "Found a Silver Key!"; addToInv("Silver Key"); playSFX('item'); }
+        else if (item === 'bed') { state.hasCarKeys = true; f.innerText = "Car Keys recovered!"; addToInv("Car Keys"); playSFX('item'); }
+        else if (item === 'diamond') { state.hasDiamond = true; f.innerText = "DIAMOND SECURED."; addToInv("DIAMOND"); document.getElementById('diamond-obj').classList.add('hidden'); playSFX('item'); }
+        else if (item === 'clock') { 
+            let h = state.codes.hatch.substring(0,2); 
+            let m = state.codes.hatch.substring(2,4);
+            f.innerText = `The clock is frozen at ${h}:${m}.`; 
+        }
+        else if (item === 'bedroom-rug') {
+            if(state.unlocked.basement || prompt("Enter 4-Digit Hatch Code:") === state.codes.hatch) { state.unlocked.basement = true; enterRoom(7); }
+        }
+        else if (item === 'crowbar') { state.hasCrowbar = true; f.innerText = "Crowbar acquired."; addToInv("Crowbar"); document.getElementById('crowbar-obj').classList.add('hidden'); playSFX('item'); }
+        else if (item === 'cameras') {
+            if(state.hasCrowbar) { state.camerasDestroyed = true; playSFX('smash'); document.getElementById('camera-system').innerText = "[OFFLINE]"; f.innerText = "Cameras destroyed."; }
+        }
+        else if (item === 'desk') { f.innerText = `A date is circled: '${state.codes.security}'.`; }
+    }
+
+    function tryMainDoor() { if (state.hasHouseKey) enterRoom(1); else document.getElementById('feedback').innerText = "Locked."; }
+    function tryHallwayExit() { if (state.unlocked.study || prompt("PASSCODE:").toUpperCase() === state.codes.painting) { state.unlocked.study = true; enterRoom(2); } }
+    function tryGarageSafe() { if (state.hasStudyKey) { document.getElementById('feedback').innerText = `Auth Code: ${state.codes.terminal}`; playSFX('item'); } }
+    function tryStudyExit() { if (state.unlocked.security || prompt("SECURITY CODE:") === state.codes.security) { state.unlocked.security = true; enterRoom(3); } }
+    function trySecurityTerminal() { if (state.unlocked.vault || prompt("6-DIGIT AUTH:") === state.codes.terminal) { state.unlocked.vault = true; document.getElementById('vault-access').classList.remove('hidden'); document.getElementById('terminal-screen').innerText = "> AUTHORIZED"; playSFX('item'); } }
+
+    function tryEscape() {
+        if (!state.hasDiamond || !state.hasCarKeys) { document.getElementById('feedback').innerText = "Heist incomplete."; return; }
+        if (state.camerasDestroyed) alert("PERFECT CRIME! You escaped without a trace.");
+        else alert("BUSTED! You were caught on camera and arrested shortly after.");
+        location.reload();
+    }
+
+    function enterRoom(num) {
+        document.getElementById(`room${state.room}`).classList.add('hidden');
+        state.room = num;
+        document.getElementById(`room${num}`).classList.remove('hidden');
+        document.getElementById('room-title').innerText = roomNames[num].toUpperCase();
+        document.querySelectorAll('.map-node').forEach(n => n.classList.remove('active'));
+        const node = document.getElementById(`node-${num}`);
+        if(node) { node.classList.add('discovered', 'active'); }
+        document.getElementById('feedback').innerText = `Entered ${roomNames[num]}.`;
+    }
+
+    function addToInv(n) { 
+        const list = document.getElementById('inventory-list');
+        if (list.innerText === "Empty") list.innerText = "";
+        list.innerText += ` [${n}] `;
+    }
+</script>
+</body>
+</html>
